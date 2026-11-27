@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SecureMask V.1.07 行政去識別化系統</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- 檔案解析與原格式重組引擎 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+
+  <style>
+    .preserve-format {
+      white-space: pre;
+      font-family: 'Consolas', 'Courier New', ui-monospace, SFMono-Regular, monospace;
+      line-height: 1.75;
+    }
+    .preserve-format.wrap-lines {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 6px; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; border: 1px solid #f1f5f9; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* 預覽視窗專屬：加粗高對比上下、左右雙向拉桿 */
+    .preview-scroll {
+      overflow: scroll !important;
+      scrollbar-width: auto;
+      scrollbar-color: #6366f1 #e2e8f0;
+    }
+    .preview-scroll::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    .preview-scroll::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 0;
+    }
+    .preview-scroll::-webkit-scrollbar-thumb {
+      background: #64748b;
+      border-radius: 6px;
+      border: 2px solid #e2e8f0;
+    }
+    .preview-scroll::-webkit-scrollbar-thumb:hover {
+      background: #4f46e5;
+    }
+    .preview-scroll::-webkit-scrollbar-corner {
+      background: #cbd5e1;
+    }
+    .toast-enter { transform: translateY(-100%); opacity: 0; }
+    .toast-active { transform: translateY(0); opacity: 1; }
+    
+    /* 互動式遮罩標籤樣式 */
+    .mask-badge {
+      background-color: #fef08a;
+      color: #854d0e;
+      border-bottom: 2px solid #eab308;
+      padding: 1px 4px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline;
+      font-weight: 600;
+    }
+    .mask-badge:hover {
+      background-color: #fee2e2;
+      color: #991b1b;
+      border-bottom-color: #ef4444;
+      text-decoration: line-through;
+    }
+    .mask-badge.manual-badge {
+      background-color: #e0e7ff;
+      color: #3730a3;
+      border-bottom-color: #6366f1;
+    }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-full shadow-lg text-white text-sm font-medium z-50 transition-all duration-300 toast-enter pointer-events-none flex items-center gap-2 max-w-[92vw]">
+    <span id="toastIcon" class="shrink-0"></span>
+    <span id="toastMsg"></span>
+  </div>
+
+  <!-- 框選文字浮動新增遮罩按鈕 -->
+  <button id="floatingMaskBtn" type="button" class="hidden fixed z-50 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-xl items-center gap-1.5 transition transform -translate-x-1/2 -translate-y-full border border-indigo-400 cursor-pointer">
+    <i data-lucide="eye-off" class="w-3.5 h-3.5"></i> 遮罩選取文字
+  </button>
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-40">
+    <div class="w-full max-w-7xl mx-auto px-4 min-h-14 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-baseline gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-6 h-6 text-indigo-600 self-center"></i>
+          <h1 class="font-bold text-lg text-gray-900">SecureMask <span class="text-xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full align-middle ml-1">V.1.07</span></h1>
+        </div>
+        <span class="text-xs text-gray-500 font-normal">初版原始碼由Lin Yu-chen提供；william.lee進行改版</span>
+        <span class="hidden lg:inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full ml-1 self-center">
+          <i data-lucide="lock" class="w-3 h-3"></i> 純本機運算・資料不離機
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="idleTimerBadge" class="hidden sm:inline-block text-xs text-gray-400 font-mono" title="閒置超過10分鐘將自動清除敏感資料"></span>
+        <button id="btnClearAll" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-medium transition flex items-center gap-1" title="立即清空所有輸入、名單與處理結果">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">一鍵清除資料</span><span class="sm:hidden">清除</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="splitMain" class="flex-1 min-h-0 w-full max-w-[1600px] mx-auto p-3 sm:p-4 flex flex-col lg:flex-row gap-3 lg:gap-0 lg:overflow-hidden">
+    
+    <!-- === 左側：輸入與規則設定 === -->
+    <div id="leftPane" class="w-full lg:w-1/2 flex flex-col gap-3 lg:h-full min-h-0 shrink-0 lg:shrink-0 lg:overflow-y-auto pr-0 lg:pr-1.5">
+      
+      <!-- 檔案上傳區 -->
+      <div id="dropZone" class="border-2 border-dashed border-indigo-200 rounded-xl p-3 sm:p-4 text-center bg-white hover:bg-indigo-50 transition cursor-pointer relative shrink-0">
+        <input type="file" id="fileInput" accept=".docx,.odt,.odf,.xlsx,.xls,.ods,.csv,.pdf,.txt,.md,.doc" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-2">
+          <i data-lucide="upload-cloud" class="w-6 h-6 text-indigo-500"></i>
+          <div class="text-left">
+            <p class="text-sm font-bold text-gray-700">點擊上傳或拖曳檔案至此（原格式無損保留・支援萬筆試算表）</p>
+            <p class="text-xs text-gray-400">支援 Word (.docx)、ODF Writer (.odt/.odf)、Excel/Calc (.xlsx/.ods/.csv)、PDF、TXT</p>
+          </div>
+        </div>
+        <div id="fileInfo" class="hidden mt-2 text-xs font-mono bg-indigo-100 text-indigo-800 py-1 px-3 rounded-full inline-flex items-center gap-1 mx-auto"></div>
+      </div>
+
+      <!-- 規則與模式設定卡片 -->
+      <div class="bg-white border border-gray-200 rounded-xl p-3.5 shrink-0 flex flex-col gap-3 shadow-sm">
+        
+        <!-- 遮罩輸出模式切換 -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <span class="text-xs font-bold text-slate-700 flex items-center gap-1">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-600"></i> 遮罩模式
+          </span>
+          <select id="maskModeSelect" class="text-xs bg-white border border-gray-300 rounded-md px-2.5 py-1.5 font-medium text-gray-700 outline-none focus:border-indigo-500">
+            <option value="partial">公文標準遮罩（保留首尾，如：黃O睿、0912-****-78）</option>
+            <option value="full">高強度全遮罩（完全隱藏，如：黃OO、**********）</option>
+            <option value="token">可還原代號化（如：[姓名_01]、[電話_01]＋匯出對照表）</option>
+          </select>
+        </div>
+
+        <!-- 偵測類別勾選 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs sm:text-sm">
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="name"> 中英文姓名</label>
+          <label class="flex items-center gap-1.5 cursor-pointer" title="含台灣身分證檢核碼驗證與居留證"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="id"> 身分證/證件</label>
+          <label class="flex items-center gap-1.5 cursor-pointer" title="含手機、市話與分機"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="phone"> 手機/市話</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="email"> Email</label>
+          <label class="flex items-center gap-1.5 cursor-pointer" title="支援含縣市或直接以鄉鎮市區路街開頭之地址"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="address"> 地址</label>
+          <label class="flex items-center gap-1.5 cursor-pointer" title="民國年與西元年出生日期（若表格含活動日期可取消勾選）"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="dob"> 出生日期</label>
+          <label class="flex items-center gap-1.5 cursor-pointer" title="8碼營利事業統一編號（含邏輯檢核）"><input type="checkbox" checked class="rule-cb w-4 h-4 text-indigo-600 rounded border-gray-300" value="ubn"> 統一編號</label>
+        </div>
+        
+        <div class="w-full h-px bg-gray-100"></div>
+
+        <!-- 學生/人員名單 -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between flex-wrap gap-1">
+            <span class="font-bold text-xs text-gray-700 flex items-center gap-1">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-indigo-500"></i> 指定名單（最精準・高速雜湊比對）
+            </span>
+            <label class="flex items-center gap-1.5 cursor-pointer text-xs text-gray-600">
+              <input type="checkbox" checked class="rule-cb w-3.5 h-3.5 text-indigo-600 rounded border-gray-300" value="givenName"> 只寫名不寫姓也要遮（如：子睿）
+            </label>
+          </div>
+          <textarea id="rosterInput" rows="2" placeholder="一行一個或逗號分隔，例：王小明, 黃子睿, Kevin Huang" class="w-full text-xs border border-gray-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-indigo-500 transition resize-y"></textarea>
+          <span id="rosterInfo" class="text-[11px] text-gray-400"></span>
+        </div>
+
+        <!-- 自訂關鍵字（含套用按鈕與即時狀態提示） -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-xs text-gray-600 whitespace-nowrap">自訂關鍵字</span>
+            <input type="text" id="customKeywords" placeholder="逗號分隔 (例: 學校全名, 專案代號, 學號)" class="flex-1 text-xs border border-gray-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-indigo-500 transition">
+            <button type="button" id="btnApplyKeywords" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1" title="立即套用自訂關鍵字進行遮罩">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i> 套用
+            </button>
+          </div>
+          <span id="keywordsInfo" class="text-[11px] text-gray-400">輸入後會自動套用，或點擊右側「套用」立即執行（單字元詞彙將自動略過）。</span>
+        </div>
+      </div>
+
+      <!-- 原始資料輸入區 -->
+      <div class="flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden min-h-[220px] lg:flex-1 shadow-sm">
+        <div class="bg-gray-50 px-3.5 py-2 border-b border-gray-200 flex justify-between items-center shrink-0">
+          <span class="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-gray-500"></i> 原始文字內容（上傳試算表時顯示摘要以節省記憶體）
+          </span>
+          <button id="btnProcess" class="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-3.5 py-1.5 rounded-lg shadow-sm text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i> 執行去識別化
+          </button>
+        </div>
+        <textarea id="rawInput" class="flex-1 w-full p-3.5 outline-none resize-none preserve-format bg-white text-sm" placeholder="在此貼上公文、會議紀錄、學生輔導資料，或直接上傳 Word (.docx) / ODF (.odt) / Excel / ODS / PDF 檔案..."></textarea>
+      </div>
+
+    </div>
+
+    <!-- === 中央可拖曳分隔條（桌機版） === -->
+    <div id="paneResizer" class="hidden lg:flex w-3 mx-0.5 cursor-col-resize items-center justify-center group select-none shrink-0 z-30" title="左右拖曳調整預覽視窗寬度（雙擊恢復 50% 對半）">
+      <div class="w-1 h-16 rounded-full bg-gray-300 group-hover:bg-indigo-500 group-active:bg-indigo-600 transition-colors flex flex-col items-center justify-center gap-1">
+        <span class="w-0.5 h-0.5 bg-white rounded-full"></span>
+        <span class="w-0.5 h-0.5 bg-white rounded-full"></span>
+        <span class="w-0.5 h-0.5 bg-white rounded-full"></span>
+      </div>
+    </div>
+
+    <!-- === 右側：互動式預覽與匯出 === -->
+    <div id="rightPanel" class="w-full lg:flex-1 lg:min-w-0 flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden min-h-[360px] lg:h-full min-h-0 shadow-sm mt-2 lg:mt-0">
+      
+      <!-- 工具列 -->
+      <div class="bg-gray-50 px-3.5 py-2 border-b border-gray-200 flex justify-between items-center shrink-0 flex-wrap gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-bold text-gray-700">處理結果預覽</span>
+          <button type="button" id="btnToggleExpand" class="hidden lg:inline-flex items-center gap-1 text-xs text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 rounded font-medium transition" title="一鍵放大或恢復對半寬度">
+            <i data-lucide="maximize-2" class="w-3 h-3"></i> <span id="expandBtnLabel">放大檢視</span>
+          </button>
+          <label class="flex items-center gap-1 text-xs text-gray-600 cursor-pointer bg-white px-2 py-1 rounded border border-gray-200" title="開啟後可用黃底標示遮罩處，點擊黃底文字可還原">
+            <input type="checkbox" id="toggleHighlight" checked class="w-3.5 h-3.5 text-indigo-600 rounded"> 高亮標示
+          </label>
+          <label id="wrapToggleLabel" class="flex items-center gap-1 text-xs text-gray-600 cursor-pointer bg-white px-2 py-1 rounded border border-gray-200" title="取消勾選時保留完整單行寬度，方便使用左右拉桿瀏覽寬版檔案">
+            <input type="checkbox" id="toggleWrap" class="w-3.5 h-3.5 text-indigo-600 rounded"> 自動折行
+          </label>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <!-- 原格式無損匯出主按鈕 -->
+          <button id="btnExportNative" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1 whitespace-nowrap" title="直接改寫原始文件內部XML，100%保留表格框線、合併儲存格與字型樣式">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> <span id="nativeBtnLabel">匯出原格式</span>
+          </button>
+
+          <button id="btnCopy" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition flex items-center gap-1" title="複製純文字">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
+          </button>
+          <button id="exportWord" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition" title="匯出 Word 文件">Word</button>
+          <button id="exportOdt" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition" title="匯出 OpenDocument 文字檔 (.odt)">ODT</button>
+          <button id="exportExcel" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition" title="匯出完整 Excel 試算表">Excel</button>
+          <button id="exportOds" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition" title="匯出完整 OpenDocument 試算表 (.ods)">ODS</button>
+          <button id="exportTxt" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:border-indigo-400 hover:text-indigo-600 rounded-lg text-xs font-medium transition">TXT</button>
+          <button id="exportMapping" class="hidden px-2.5 py-1.5 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold transition flex items-center gap-1" title="下載敏感對照表（請妥善保管勿外流）">
+            <i data-lucide="key" class="w-3.5 h-3.5"></i> 對照表
+          </button>
+        </div>
+      </div>
+
+      <!-- 統計與操作提示列 -->
+      <div id="statsBar" class="hidden bg-indigo-50/70 border-b border-indigo-100 px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="statsSummary" class="text-indigo-900 font-medium flex flex-wrap items-center gap-2"></div>
+        <span id="previewHintText" class="text-[11px] text-indigo-600 flex items-center gap-1">
+          <i data-lucide="mouse-pointer-click" class="w-3 h-3"></i> 點擊黃底字可還原；反白文字可手動遮罩
+        </span>
+      </div>
+
+      <!-- 原格式無損保留提示條 -->
+      <div id="nativeFormatBanner" class="hidden bg-emerald-50 border-b border-emerald-200 px-3.5 py-1.5 text-xs text-emerald-800 flex items-center justify-between gap-2 shrink-0">
+        <span class="flex items-center gap-1.5">
+          <i data-lucide="check-circle" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+          <span>已鎖定原始文件結構（表格框線、合併儲存格、字型樣式將於匯出時完整保留）。</span>
+        </span>
+      </div>
+
+      <!-- 試算表分頁導覽列（大檔案分頁渲染，徹底防當機） -->
+      <div id="tablePaginationBar" class="hidden bg-slate-50 border-b border-gray-200 px-3.5 py-1.5 text-xs flex items-center justify-between gap-2 flex-wrap shrink-0">
+        <div class="flex items-center gap-2 text-slate-600">
+          <span id="pageInfoText" class="font-medium"></span>
+          <span class="text-[11px] text-slate-400">（匯出 Excel / ODS 時將完整輸出全部資料）</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btnPrevPage" class="px-2 py-1 bg-white border border-gray-300 hover:bg-gray-100 disabled:opacity-40 rounded text-xs font-medium transition">上一頁</button>
+          <span id="pageNumberBadge" class="px-2 font-mono text-xs font-bold text-indigo-700">1 / 1</span>
+          <button type="button" id="btnNextPage" class="px-2 py-1 bg-white border border-gray-300 hover:bg-gray-100 disabled:opacity-40 rounded text-xs font-medium transition">下一頁</button>
+        </div>
+      </div>
+      
+      <!-- 預覽視窗主體（內建明顯上下、左右拉桿與快捷方向鍵） -->
+      <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        <!-- Excel / ODS 表格預覽（含表頭直接操作整欄全遮/全清） -->
+        <div id="tablePreviewContainer" class="hidden flex-1 min-h-0 preview-scroll bg-white select-text">
+          <div id="sheetTabs" class="hidden sticky left-0 bg-gray-100 px-3 pt-1.5 border-b border-gray-200 flex gap-1"></div>
+          <div class="inline-block min-w-full align-middle">
+            <table class="min-w-full text-left text-xs border-collapse whitespace-nowrap">
+              <thead id="tableHead" class="bg-gray-50 sticky top-0 border-b border-gray-200 shadow-sm z-10"></thead>
+              <tbody id="tableBody" class="divide-y divide-gray-100 font-mono text-gray-700"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 文字預覽區 -->
+        <div id="textPreviewContainer" class="flex-1 min-h-0 preview-scroll p-4 preserve-format text-gray-800 bg-white text-sm select-text">
+          <div class="text-gray-400 text-center mt-12 text-sm flex flex-col items-center gap-2 whitespace-normal">
+            <i data-lucide="shield" class="w-10 h-10 opacity-30 text-indigo-500"></i>
+            <p>請先輸入資料或上傳檔案，點擊「執行去識別化」</p>
+            <p class="text-xs text-gray-400">支援 .docx / .odt / .odf 原格式無損保留，以及 Excel / ODS 萬筆高效分頁預覽</p>
+          </div>
+        </div>
+
+        <!-- 浮動上下左右快速捲動控制鈕（方便寬版面一鍵跳轉） -->
+        <div id="scrollQuickPad" class="hidden sm:flex items-center gap-1 bg-white/90 backdrop-blur border border-gray-300 shadow-md rounded-lg px-1.5 py-1 absolute bottom-4 right-4 z-20 text-gray-600">
+          <button type="button" data-scroll="left" class="p-1 hover:bg-indigo-50 hover:text-indigo-600 rounded transition" title="捲動至最左側"><i data-lucide="arrow-left-to-line" class="w-3.5 h-3.5"></i></button>
+          <button type="button" data-scroll="up" class="p-1 hover:bg-indigo-50 hover:text-indigo-600 rounded transition" title="捲動至最頂端"><i data-lucide="arrow-up-to-line" class="w-3.5 h-3.5"></i></button>
+          <button type="button" data-scroll="down" class="p-1 hover:bg-indigo-50 hover:text-indigo-600 rounded transition" title="捲動至最底端"><i data-lucide="arrow-down-to-line" class="w-3.5 h-3.5"></i></button>
+          <button type="button" data-scroll="right" class="p-1 hover:bg-indigo-50 hover:text-indigo-600 rounded transition" title="捲動至最右側"><i data-lucide="arrow-right-to-line" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // === CORE ENGINE START ===
+    const CJK = '\\u3400-\\u4DBF\\u4E00-\\u9FFF';
+    const MASK = 'O';
+
+    const SURNAMES = [...new Set((
+      "陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高簡朱鍾施游詹沈彭胡趙魏盧孫潘鄧馬尤翁紀蔣童顏侯連卓馮梁" +
+      "石宋方杜范溫温柯傅藍余姚涂塗戴康鄒歐田程丁汪白袁唐韓董邵夏鐘薛殷龔阮賀孔湯陸辛姜古龍顧熊伍俞倪雷嚴曹毛金凃巫" +
+      "黄张刘杨许郑谢赖叶苏庄吕萧罗简钟赵卢孙邓马纪蒋颜连冯欧韩邹龚汤陆龙顾严吴")
+      .split(''))].join('');
+    const COMPOUND_SURNAMES = ['歐陽','欧阳','司馬','司马','諸葛','诸葛','上官','東方','东方','司徒','范姜','張簡','张简','張廖','张廖','簡廖','周黃','江謝','第五','端木'];
+    const SURNAME_PAT = `(?:${COMPOUND_SURNAMES.join('|')}|[${SURNAMES}])`;
+
+    const ZH_BYPASS = new Set((
+      '黃金 黃色 黃昏 黃牛 黃河 黃豆 黃瓜 黃燈 王牌 王國 王者 張開 張貼 張望 李白 陳述 陳列 陳舊 劉海 楊柳 楊梅 許多 許可 許久 許願 鄭重 謝謝 謝絕 謝意 ' +
+      '洪水 洪亮 曾經 曾是 周末 周一 周二 周三 周四 周五 周六 周日 周圍 周遭 周期 周到 周全 周邊 周年 葉片 蘇醒 莊園 莊嚴 江湖 江河 江邊 江蘇 江山 ' +
+      '何必 何時 何況 何處 何謂 何人 何事 何種 羅馬 高鐵 高中 高一 高二 高三 高雄 高級 高職 高分 高興 高度 高手 高低 高樓 高山 高速 高峰 高溫 高層 高效 高大 高尚 高階 ' +
+      '簡單 簡介 簡報 簡直 簡化 簡稱 施工 施展 施肥 施壓 施行 游泳 游客 沈默 沈重 沈浸 沈思 胡說 胡亂 胡椒 孫子 馬上 馬路 馬虎 馬桶 尤其 尤為 紀錄 紀念 紀律 ' +
+      '童年 童話 顏色 連續 連結 連絡 連接 連線 連忙 連同 連帶 連任 卓越 梁柱 石頭 石油 石器 方法 方向 方式 方面 方便 方案 方針 方位 方程 溫度 溫暖 溫柔 溫和 溫習 ' +
+      '藍天 藍色 杜鵑 戴上 戴著 康樂 康復 歐洲 歐美 歐元 田徑 田野 田地 程度 程式 程序 丁點 汪洋 白色 白天 白板 白紙 白話 唐朝 唐代 韓國 董事 夏天 夏季 夏令 夏日 ' +
+      '鐘頭 鐘聲 鐘點 殷切 賀卡 孔子 孔雀 湯匙 陸續 陸地 辛苦 古典 古代 古老 古人 古今 龍舟 龍頭 顧問 顧客 顧慮 熊貓 雷射 雷雨 雷聲 嚴重 嚴格 嚴肅 曹操 毛巾 毛病 毛衣 ' +
+      '金額 金牌 金錢 金屬 金融 金色 余額 宋朝 宋代 林園 林口 林立 林蔭 林業 傅立 蔡英文').split(/\s+/));
+
+    const PREV_BYPASS = new Set((
+      '如何 任何 為何 为何 幾何 奈何 有何 提高 很高 最高 太高 更高 升高 身高 較高 拉高 森林 樹林 山林 少林 雨林 長江 大江 對方 雙方 地方 北方 南方 西方 前方 後方 ' +
+      '官方 比方 遠方 處方 配方 上方 下方 各方 大方 現金 黃金 資金 獎金 基金 美金 千金 白金 明白 空白 坦白 告白 表白 蛋白 黑白 留白 進程 課程 過程 工程 行程 流程 ' +
+      '旅程 全程 日程 療程 時程 議程 健康 小康 安康 也許 或許 允許 期許 些許 少許 准許 稱許 不許 默許 讚許 容許 未曾 何曾 不曾 四周 每周 上周 下周 本周 相連 接連 ' +
+      '牽連 一連 串連 白馬 斑馬 木馬 人馬 兵馬 出馬 騎馬 賽馬 考古 千古 萬古 自古 復古 遠古 太古 中古 上古 荒唐 體溫 氣溫 高溫 低溫 保溫 室溫 水溫 升溫 降溫 恆溫 ' +
+      '常溫 重溫 愛戴 穿戴 擁戴 農田 油田 稻田 種田 梯田 心田 園丁 人丁 立夏 初夏 盛夏 華夏 古董 時鐘 鬧鐘 分鐘 秒鐘 掛鐘 警鐘 祝賀 恭賀 道賀 慶賀 毛孔 面孔 鼻孔 ' +
+      '瞳孔 喝湯 熱湯 雞湯 大陸 登陸 著陸 內陸 艱辛 恐龍 排龍 長龍 舞龍 照顧 回顧 兼顧 光顧 隊伍 入伍 退伍 落伍 打雷 地雷 魚雷 避雷 春雷 尊嚴 威嚴 戒嚴 莊嚴 羽毛 ' +
+      '皮毛 眉毛 睫毛 紙張 主張 緊張 擴張 誇張 開張 慌張 囂張 行李 國王 大王 帝王 女王 霸王 感謝 謝謝 多謝 致謝 代謝 凋謝 答謝 依賴 信賴 抵賴 耍賴 無賴 樹葉 落葉 ' +
+      '茶葉 中葉 枝葉 綠葉 復蘇 村莊 農莊 山莊 網羅 包羅 張羅 精簡 實施 措施 設施 布施 上游 下游 中游 消沈 深沈 二胡 子孫 兒孫 王孫 老翁 漁翁 富翁 世紀 年紀 風紀 ' +
+      '綱紀 法紀 兒童 孩童 神童 容顏 諸侯 王侯 橋梁 棟梁 脊梁 寶石 岩石 化石 鑽石 礦石 師傅 蔚藍 湛藍 天藍 業余 其余 鍾愛 尊重').split(/\s+/));
+
+    const PREV_NUMERAL = /[0-9０-９一二三四五六七八九十百千兩两幾几每這这那哪各某半整第]/;
+    const TITLE_WORDS = '(?:老師|老师|同學|同学|先生|小姐|女士|家長|家长|媽媽|妈妈|爸爸|導師|导师|主任|校長|校长|教官|組長|组长|太太|阿姨|叔叔|伯伯|奶奶|爺爺|們|们)';
+
+    function normalizeCJK(str) {
+      return String(str)
+        .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+        .replace(/[\u2E80-\u2EFF\uF900-\uFAFF]|\uD87E[\uDC00-\uDE1F]/g, c => c.normalize('NFKC'));
+    }
+
+    function isValidTwId(id) {
+      id = id.toUpperCase();
+      if (!/^[A-Z][1289A-D]\d{8}$/.test(id)) return false;
+      const letters = "ABCDEFGHJKLMNPQRSTUVXYWZIO";
+      const n1 = letters.indexOf(id[0]) + 10;
+      if (n1 < 10) return false;
+      let n2 = /[0-9]/.test(id[1]) ? parseInt(id[1], 10) : (letters.indexOf(id[1]) + 10) % 10;
+      const weights = [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1];
+      const digits = [Math.floor(n1 / 10), n1 % 10, n2, ...id.slice(2).split('').map(Number)];
+      return digits.reduce((acc, d, i) => acc + d * weights[i], 0) % 10 === 0;
+    }
+
+    function isValidTwUbn(ubn) {
+      if (!/^\d{8}$/.test(ubn)) return false;
+      const weights = [1, 2, 1, 2, 1, 2, 4, 1];
+      let sum = 0;
+      for (let i = 0; i < 8; i++) {
+        let p = parseInt(ubn[i], 10) * weights[i];
+        sum += Math.floor(p / 10) + (p % 10);
+      }
+      return (sum % 5 === 0) || (ubn[6] === '7' && (sum + 1) % 5 === 0);
+    }
+
+    function isBypass(s) { return ZH_BYPASS.has(s) || ZH_BYPASS.has(s.slice(0, 2)); }
+    function surnameLen(name) { return COMPOUND_SURNAMES.some(c => name.startsWith(c)) ? 2 : 1; }
+    
+    function maskGiven(g, mode) {
+      if (mode === 'full') return MASK.repeat(g.length);
+      return g.length <= 1 ? MASK.repeat(g.length) : MASK.repeat(g.length - 1) + g.slice(-1);
+    }
+
+    function maskZhName(name, mode = 'partial') {
+      const s = Math.min(surnameLen(name), name.length - 1);
+      if (mode === 'full') return name.slice(0, s) + MASK.repeat(name.length - s);
+      return name.slice(0, s) + maskGiven(name.slice(s), mode);
+    }
+
+    function maskLatin(str, mode = 'partial') {
+      return str.replace(/[A-Za-z]+/g, w => {
+        if (mode === 'full') return '*'.repeat(w.length);
+        return w.charAt(0) + '*'.repeat(w.length - 1);
+      });
+    }
+
+    function forceMaskCellValue(rawStr, mode, tracker, colHeaderName) {
+      const str = normalizeCJK(String(rawStr ?? '')).trim();
+      if (!str) return rawStr;
+
+      if (mode === 'token') {
+        const cat = colHeaderName ? String(colHeaderName).trim() : '指定欄位';
+        return tracker ? tracker.getToken(cat, str) : `[${cat}]`;
+      }
+
+      let masked;
+      if (mode === 'full') {
+        masked = '*'.repeat(Math.min(str.length, 12));
+      } else {
+        if (/^[\u3400-\u4DBF\u4E00-\u9FFF]{2,5}$/.test(str)) {
+          masked = maskZhName(str, 'partial');
+        } else if (/^[A-Za-z\s\-']+$/.test(str)) {
+          masked = maskLatin(str, 'partial');
+        } else if (str.length <= 2) {
+          masked = str[0] + '*';
+        } else if (str.length <= 5) {
+          masked = str[0] + '*'.repeat(str.length - 2) + str.slice(-1);
+        } else {
+          masked = str.slice(0, 2) + '****' + str.slice(-2);
+        }
+      }
+
+      if (tracker) {
+        const cat = colHeaderName ? `指定欄(${String(colHeaderName).trim()})` : '指定欄位';
+        tracker.record(cat, str, masked);
+      }
+      return masked;
+    }
+
+    function parseList(str) {
+      return String(str || '').split(/[\n,，、;；]+/).map(s => s.trim()).filter(Boolean);
+    }
+
+    // === 高效能 O(1) 雜湊表名單結構（徹底取代巨型 Regex，萬筆資料零記憶體爆炸）===
+    function buildRoster(entries, givenToo) {
+      const zhFullSet = new Set();
+      const zhGivenSet = new Set();
+      const latinFullSet = new Set();
+      const latinTokenSet = new Set();
+      let hasAny = false;
+
+      entries.forEach(raw => {
+        const e = normalizeCJK(raw).trim();
+        if (!e) return;
+        const zhMatches = e.match(new RegExp(`[${CJK}]{2,5}`, 'g'));
+        if (zhMatches) {
+          zhMatches.forEach(z => {
+            zhFullSet.add(z);
+            hasAny = true;
+            if (givenToo && z.length >= 3) {
+              const given = z.slice(surnameLen(z));
+              if (given.length >= 2) zhGivenSet.add(given);
+            }
+          });
+        }
+        const latinMatches = e.match(/[A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*)*/g);
+        if (latinMatches) {
+          latinMatches.forEach(l => {
+            const full = l.trim();
+            if (full.length >= 2) {
+              latinFullSet.add(full.toLowerCase());
+              hasAny = true;
+            }
+            full.split(/[\s\-]+/).forEach(t => {
+              if (t.length >= 2) {
+                latinTokenSet.add(t.toLowerCase());
+                hasAny = true;
+              }
+            });
+          });
+        }
+      });
+
+      if (!hasAny) return null;
+      return { zhFullSet, zhGivenSet, latinFullSet, latinTokenSet, count: entries.length };
+    }
+
+    // 快速在文字中套用 O(1) 雜湊名單比對
+    function applyHashRoster(str, roster, mode, protect) {
+      // 1. 中文連續字塊滑動視窗比對（長度 5 -> 2，長詞優先）
+      if (roster.zhFullSet.size > 0 || roster.zhGivenSet.size > 0) {
+        str = str.replace(new RegExp(`[${CJK}]{2,}`, 'g'), block => {
+          let out = '';
+          let i = 0;
+          while (i < block.length) {
+            let matchedLen = 0;
+            let matchedMasked = '';
+            // 優先比對全名 (5~2字)
+            for (let len = Math.min(5, block.length - i); len >= 2; len--) {
+              const sub = block.slice(i, i + len);
+              if (roster.zhFullSet.has(sub)) {
+                matchedLen = len;
+                matchedMasked = protect(sub, maskZhName(sub, mode), '姓名');
+                break;
+              }
+            }
+            // 若無全名，再比對單名 (3~2字)
+            if (!matchedLen && roster.zhGivenSet.size > 0) {
+              for (let len = Math.min(3, block.length - i); len >= 2; len--) {
+                const sub = block.slice(i, i + len);
+                if (roster.zhGivenSet.has(sub)) {
+                  matchedLen = len;
+                  matchedMasked = protect(sub, maskGiven(sub, mode), '姓名');
+                  break;
+                }
+              }
+            }
+            if (matchedLen > 0) {
+              out += matchedMasked;
+              i += matchedLen;
+            } else {
+              out += block[i];
+              i++;
+            }
+          }
+          return out;
+        });
+      }
+
+      // 2. 英文姓名片語與單字 O(1) 比對
+      if (roster.latinFullSet.size > 0 || roster.latinTokenSet.size > 0) {
+        str = str.replace(/\b[A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*)*/g, phrase => {
+          const lowerPhrase = phrase.toLowerCase();
+          if (roster.latinFullSet.has(lowerPhrase)) {
+            return protect(phrase, maskLatin(phrase, mode), '姓名');
+          }
+          return phrase.replace(/\b[A-Za-z][A-Za-z'\-]*\b/g, tok => {
+            const lowerTok = tok.toLowerCase();
+            if (roster.latinTokenSet.has(lowerTok)) {
+              if (tok.length <= 3 && tok[0] !== tok[0].toUpperCase()) return tok;
+              return protect(tok, maskLatin(tok, mode), '姓名');
+            }
+            return tok;
+          });
+        });
+      }
+      return str;
+    }
+
+    // 核心轉換器：支援 needSegments 參數（試算表運算時設為 false，省去 80% 記憶體配置）
+    function processTextWithSegments(text, cfg, tracker, needSegments = true) {
+      if (text === null || text === undefined || text === '') {
+        return { plain: String(text || ''), segments: needSegments ? [{ type: 'text', text: String(text || '') }] : null };
+      }
+      const { rules, keywords, roster, mode, unmaskedSet, manualTokens } = cfg;
+      let result = normalizeCJK(String(text));
+
+      const vault = [];
+      const protect = (original, masked, category, isManual = false) => {
+        if (unmaskedSet && unmaskedSet.has(original)) {
+          return original;
+        }
+        let finalMasked = masked;
+        if (mode === 'token' && !isManual) {
+          finalMasked = tracker ? tracker.getToken(category, original) : masked;
+        } else if (tracker) {
+          tracker.record(category, original, finalMasked);
+        }
+
+        const idx = vault.length;
+        vault.push({ original, masked: finalMasked, category, isManual });
+        const id = String(idx).split('').map(d => String.fromCharCode(0xE010 + Number(d))).join('');
+        return '\uE000' + id + '\uE001';
+      };
+
+      // -1. 手動框選新增的敏感詞
+      if (manualTokens && manualTokens.size > 0) {
+        const sortedManual = [...manualTokens].sort((a, b) => b.length - a.length);
+        sortedManual.forEach(mt => {
+          if (!mt) return;
+          const re = new RegExp(mt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+          result = result.replace(re, m => protect(m, '*'.repeat(m.length), '手動標記', true));
+        });
+      }
+
+      // 0. 學生/人員名單（O(1) 雜湊查詢）
+      if (rules.name && roster) {
+        result = applyHashRoster(result, roster, mode, protect);
+      }
+
+      // 1. 自訂關鍵字（已預先排序與編譯 Regex）
+      if (cfg.keywordRegexes && cfg.keywordRegexes.length > 0) {
+        cfg.keywordRegexes.forEach(re => {
+          result = result.replace(re, m => protect(m, '*'.repeat(m.length), '關鍵字'));
+        });
+      }
+
+      // 2. Email
+      if (rules.email && result.includes('@')) {
+        result = result.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, m => {
+          const [user, domain] = m.split('@');
+          const masked = mode === 'full' ? '***@' + domain : user.substring(0, 2) + '***@' + domain;
+          return protect(m, masked, 'Email');
+        });
+      }
+
+      // 3. 證件號碼
+      if (rules.id) {
+        result = result.replace(/\b[A-Z][1289A-D]\d{8}\b/gi, m => {
+          if (!isValidTwId(m)) return m;
+          const masked = mode === 'full' ? m[0] + '*********' : m.substring(0, 3) + '****' + m.slice(-3);
+          return protect(m, masked, '身分證');
+        });
+        result = result.replace(/\b[A-Z]{2}[0-9]{8}\b/gi, m => {
+          const masked = mode === 'full' ? '**********' : m.substring(0, 2) + '****' + m.slice(-2);
+          return protect(m, masked, '證件號');
+        });
+      }
+
+      // 4. 統一編號
+      if (rules.ubn) {
+        result = result.replace(/(?:統一編號|統編|UBN)[\s:：]*(\d{8})\b|\b(\d{8})\b/gi, (m, g1, g2) => {
+          const num = g1 || g2;
+          if (!isValidTwUbn(num)) return m;
+          if (!g1 && /^(19|20)\d{6}$/.test(num)) return m;
+          const maskedNum = mode === 'full' ? '********' : num.slice(0, 2) + '****' + num.slice(-2);
+          return g1 ? m.replace(num, protect(num, maskedNum, '統編')) : protect(num, maskedNum, '統編');
+        });
+      }
+
+      // 5. 出生日期
+      if (rules.dob) {
+        result = result.replace(/(?:民國\s*)?(?:1[01]\d|[1-9]\d)\s*[年\/\.\-]\s*(?:0?[1-9]|1[0-2])\s*[月\/\.\-]\s*(?:0?[1-9]|[12]\d|3[01])\s*日?/g, m => {
+          const masked = m.replace(/\d/g, '*');
+          return protect(m, masked, '生日');
+        });
+        result = result.replace(/\b(?:19\d{2}|20[0-2]\d)[\/\.\-](?:0?[1-9]|1[0-2])[\/\.\-](?:0?[1-9]|[12]\d|3[01])\b/g, m => {
+          const masked = mode === 'full' ? '****/**/**' : m.slice(0, 4) + '/**/**';
+          return protect(m, masked, '生日');
+        });
+      }
+
+      // 6. 電話
+      if (rules.phone) {
+        result = result.replace(/(?:\+\d{1,3}[\s-]?)?(?:09\d{2}[\s-]?\d{3}[\s-]?\d{3}|\(0\d{1,2}\)[\s-]?\d{3,4}[\s-]?\d{4}|0\d{1,2}-\d{3,4}-\d{4}|0\d{1,2}-\d{7,8})(?:(?:#|分機|ext\.?)\s*\d{1,5})?/gi, m => {
+          const masked = mode === 'full' ? '*'.repeat(m.length) : m.substring(0, 4) + '****' + m.slice(-2);
+          return protect(m, masked, '電話');
+        });
+      }
+
+      // 7. 地址
+      if (rules.address) {
+        result = result.replace(/\b\d+\s+[A-Z][a-z]+\s+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr)\b/gi, m => {
+          const masked = m.split(' ')[0] + ' ******';
+          return protect(m, masked, '地址');
+        });
+        result = result.replace(/(?:[一-龥]{2,3}(?:縣|市))?[一-龥]{1,4}(?:區|市|鎮|鄉)(?:[一-龥]{1,4}(?:村|里))?(?:[0-9一二三四五六七八九十]+鄰)?[一-龥0-9\-~之巷弄號樓段街路]{4,}/g, m => {
+          if (!/(?:路|街|巷|弄|號|樓)/.test(m)) return m;
+          const masked = mode === 'full' ? '************' : m.substring(0, 3) + '******號';
+          return protect(m, masked, '地址');
+        });
+      }
+
+      // 8. 姓名規則偵測
+      if (rules.name) {
+        result = result.replace(new RegExp(`(姓名|名字|學生|学生|申請人|當事人|Name|name)(\\s*[:：]\\s*)([${CJK}]{2,4})`, 'g'),
+          (m, label, sep, name) => label + sep + protect(name, maskZhName(name, mode), '姓名'));
+
+        result = result.replace(new RegExp(`(${SURNAME_PAT})(?!${TITLE_WORDS})([${CJK}]{2})`, 'g'), (m, s, g, offset, str) => {
+          const prev = offset > 0 ? str.charAt(offset - 1) : '';
+          if (isBypass(s + g)) return m;
+          if (prev && (PREV_BYPASS.has(prev + s.charAt(0)) || PREV_NUMERAL.test(prev))) return m;
+          return protect(s + g, s + maskGiven(g, mode), '姓名');
+        });
+
+        result = result.replace(new RegExp(`(${SURNAME_PAT})([${CJK}])(?![${CJK}])`, 'g'), (m, s, g, offset, str) => {
+          const prev = offset > 0 ? str.charAt(offset - 1) : '';
+          if (isBypass(s + g)) return m;
+          if (prev && new RegExp(`[${CJK}]`).test(prev)) return m;
+          return protect(s + g, s + MASK, '姓名');
+        });
+
+        if (/[A-Z]/.test(result)) {
+          const exclusions = ['Chat Room', 'The', 'And', 'For', 'Word', 'Excel', 'Pdf', 'Txt', 'Email', 'Name', 'Day', 'Fair', 'School', 'Schools', 'Academy', 'County', 'Year', 'New', 'Lunar', 'Chinese', 'Culture', 'International', 'Celebration'];
+          exclusions.forEach((ex, idx) => {
+            result = result.replace(new RegExp(`\\b${ex}\\b`, 'gi'), `__EXCLUSION_${idx}__`);
+          });
+          result = result.replace(/\b[A-Z]{2,}(?:-[A-Z]{2,})?(?:\s+[A-Z]{2,}(?:-[A-Z]{2,})?)+\b/g, m => protect(m, maskLatin(m, mode), '英文姓名'));
+          result = result.replace(/\b[A-Z][a-z]+(?:-[A-Za-z][a-z]+)*(?:\s+[A-Z][a-z]+(?:-[A-Za-z][a-z]+)*)*\b/g, m => protect(m, maskLatin(m, mode), '英文姓名'));
+          exclusions.forEach((ex, idx) => {
+            result = result.replace(new RegExp(`__EXCLUSION_${idx}__`, 'g'), ex);
+          });
+        }
+      }
+
+      if (vault.length === 0) {
+        return { plain: result, segments: needSegments ? [{ type: 'text', text: result }] : null };
+      }
+
+      if (!needSegments) {
+        const plain = result.replace(/\uE000([\uE010-\uE019]+)\uE001/g, (m, codeStr) => {
+          const vaultIdx = Number([...codeStr].map(c => c.charCodeAt(0) - 0xE010).join(''));
+          return vault[vaultIdx].masked;
+        });
+        return { plain, segments: null };
+      }
+
+      const segments = [];
+      let plain = '';
+      const tokenRegex = /\uE000([\uE010-\uE019]+)\uE001/g;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = tokenRegex.exec(result)) !== null) {
+        if (match.index > lastIndex) {
+          const txt = result.slice(lastIndex, match.index);
+          segments.push({ type: 'text', text: txt });
+          plain += txt;
+        }
+        const vaultIdx = Number([...match[1]].map(c => c.charCodeAt(0) - 0xE010).join(''));
+        const item = vault[vaultIdx];
+        segments.push({ type: 'mask', ...item });
+        plain += item.masked;
+        lastIndex = tokenRegex.lastIndex;
+      }
+      if (lastIndex < result.length) {
+        const txt = result.slice(lastIndex);
+        segments.push({ type: 'text', text: txt });
+        plain += txt;
+      }
+
+      return { plain, segments };
+    }
+    // === CORE ENGINE END ===
+  </script>
+
+  <script>
+    lucide.createIcons();
+
+    class MaskTracker {
+      constructor() {
+        this.reset();
+      }
+      reset() {
+        this.map = new Map();
+        this.counters = {};
+      }
+      getToken(category, original) {
+        const key = `${category}::${original}`;
+        if (!this.map.has(key)) {
+          this.counters[category] = (this.counters[category] || 0) + 1;
+          const num = String(this.counters[category]).padStart(2, '0');
+          const token = `[${category}_${num}]`;
+          this.map.set(key, { category, original, masked: token, count: 1 });
+        } else {
+          this.map.get(key).count++;
+        }
+        return this.map.get(key).masked;
+      }
+      record(category, original, masked) {
+        const key = `${category}::${original}`;
+        if (!this.map.has(key)) {
+          this.map.set(key, { category, original, masked, count: 1 });
+        } else {
+          this.map.get(key).count++;
+        }
+      }
+      getCategoryStats() {
+        const stats = {};
+        for (const item of this.map.values()) {
+          stats[item.category] = (stats[item.category] || 0) + item.count;
+        }
+        return stats;
+      }
+      toCSV() {
+        const rows = [['類別', '原始敏感資料', '去識別化代號/遮罩', '出現次數']];
+        for (const item of this.map.values()) {
+          rows.push([
+            item.category,
+            `"${item.original.replace(/"/g, '""')}"`,
+            `"${item.masked.replace(/"/g, '""')}"`,
+            item.count
+          ]);
+        }
+        return '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+      }
+    }
+
+    const tracker = new MaskTracker();
+
+    const state = {
+      rawText: '',
+      processedText: '',
+      processedSegments: [],
+      excelSheets: null,
+      activeSheetIdx: 0,
+      currentPage: 1,
+      pageSize: 100, // 每頁渲染 100 筆，萬筆資料依然絲滑不卡頓
+      fileName: '去識別化資料',
+      fileExt: 'txt',
+      fileType: 'text',
+      originalArrayBuffer: null,
+      mode: 'partial',
+      highlight: true,
+      rules: { name: true, id: true, phone: true, email: true, address: true, dob: true, ubn: true, givenName: true },
+      keywords: [],
+      autoRoster: [],
+      unmaskedSet: new Set(),
+      manualTokens: new Set(),
+      hasUnsavedWork: false
+    };
+
+    const dom = {
+      rawInput: document.getElementById('rawInput'),
+      rightPanel: document.getElementById('rightPanel'),
+      textPreview: document.getElementById('textPreviewContainer'),
+      tablePreview: document.getElementById('tablePreviewContainer'),
+      tablePaginationBar: document.getElementById('tablePaginationBar'),
+      pageInfoText: document.getElementById('pageInfoText'),
+      pageNumberBadge: document.getElementById('pageNumberBadge'),
+      btnPrevPage: document.getElementById('btnPrevPage'),
+      btnNextPage: document.getElementById('btnNextPage'),
+      sheetTabs: document.getElementById('sheetTabs'),
+      tableHead: document.getElementById('tableHead'),
+      tableBody: document.getElementById('tableBody'),
+      fileInput: document.getElementById('fileInput'),
+      dropZone: document.getElementById('dropZone'),
+      fileInfo: document.getElementById('fileInfo'),
+      btnProcess: document.getElementById('btnProcess'),
+      customKeywords: document.getElementById('customKeywords'),
+      btnApplyKeywords: document.getElementById('btnApplyKeywords'),
+      keywordsInfo: document.getElementById('keywordsInfo'),
+      rosterInput: document.getElementById('rosterInput'),
+      rosterInfo: document.getElementById('rosterInfo'),
+      maskModeSelect: document.getElementById('maskModeSelect'),
+      toggleHighlight: document.getElementById('toggleHighlight'),
+      statsBar: document.getElementById('statsBar'),
+      statsSummary: document.getElementById('statsSummary'),
+      previewHintText: document.getElementById('previewHintText'),
+      nativeFormatBanner: document.getElementById('nativeFormatBanner'),
+      btnExportNative: document.getElementById('btnExportNative'),
+      nativeBtnLabel: document.getElementById('nativeBtnLabel'),
+      exportMapping: document.getElementById('exportMapping'),
+      floatingMaskBtn: document.getElementById('floatingMaskBtn'),
+      btnClearAll: document.getElementById('btnClearAll'),
+      idleTimerBadge: document.getElementById('idleTimerBadge')
+    };
+
+    function showToast(message, type = 'success', duration = 3000) {
+      const toast = document.getElementById('toast');
+      const toastIcon = document.getElementById('toastIcon');
+      const toastMsg = document.getElementById('toastMsg');
+      toastMsg.textContent = message;
+      const base = 'fixed top-4 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-full shadow-lg text-white text-sm font-medium z-50 transition-all duration-300 flex items-center gap-2 toast-active max-w-[92vw] ';
+      if (type === 'success') {
+        toast.className = base + 'bg-emerald-600';
+        toastIcon.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i>';
+      } else if (type === 'error') {
+        toast.className = base + 'bg-red-600';
+        toastIcon.innerHTML = '<i data-lucide="alert-circle" class="w-4 h-4"></i>';
+      } else if (type === 'warn') {
+        toast.className = base + 'bg-amber-600';
+        toastIcon.innerHTML = '<i data-lucide="alert-triangle" class="w-4 h-4"></i>';
+      } else {
+        toast.className = base + 'bg-indigo-600';
+        toastIcon.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>';
+      }
+      lucide.createIcons();
+      clearTimeout(showToast._t);
+      if (type !== 'loading') {
+        showToast._t = setTimeout(() => {
+          toast.classList.remove('toast-active');
+          toast.classList.add('toast-enter');
+        }, duration);
+      }
+    }
+
+    function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+    function updateRosterInfo() {
+      const manual = parseList(dom.rosterInput.value).length;
+      const auto = state.autoRoster.length;
+      if (!manual && !auto) {
+        dom.rosterInfo.textContent = '未貼名單時會自動以台灣姓氏與上下文規則偵測；貼上名單可達 100% 精準遮罩。';
+      } else {
+        dom.rosterInfo.textContent = `已載入名單共 ${manual + auto} 筆` + (auto ? `（含從試算表姓名欄自動擷取 ${auto} 筆）` : '');
+      }
+    }
+    updateRosterInfo();
+
+    function syncKeywords(isManualClick = false) {
+      const rawList = dom.customKeywords.value.split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean);
+      const validList = [...new Set(rawList.filter(s => s.length >= 2))];
+      const ignoredCount = rawList.length - validList.length;
+      state.keywords = validList;
+
+      if (rawList.length === 0) {
+        dom.keywordsInfo.className = 'text-[11px] text-gray-400';
+        dom.keywordsInfo.textContent = '輸入後會自動套用，或點擊右側「套用」立即執行（單字元詞彙將自動略過）。';
+        if (isManualClick) showToast("目前未輸入任何自訂關鍵字", "warn");
+      } else if (validList.length === 0) {
+        dom.keywordsInfo.className = 'text-[11px] text-amber-600';
+        dom.keywordsInfo.textContent = '為避免誤遮整份文件，單字元（1個字）關鍵字已自動略過，請輸入至少 2 個字。';
+        if (isManualClick) showToast("單字元關鍵字已略過，請輸入至少 2 個字", "warn");
+      } else {
+        dom.keywordsInfo.className = 'text-[11px] text-emerald-700 font-medium';
+        dom.keywordsInfo.textContent = `已即時套用 ${validList.length} 組關鍵字` + (ignoredCount > 0 ? `（已自動略過 ${ignoredCount} 組單字元）` : '');
+        if (isManualClick) {
+          const hasData = state.rawText.trim().length > 0 || (state.excelSheets && state.excelSheets.length > 0);
+          if (!hasData) {
+            showToast(`已設定 ${validList.length} 組關鍵字，請在下方輸入文字或上傳檔案`, "success");
+          } else {
+            showToast(`已成功套用 ${validList.length} 組自訂關鍵字！`, "success");
+          }
+        }
+      }
+      processData();
+    }
+
+    // --- 資安防呆：閒置 10 分鐘自動清除 & 離開分頁提醒 ---
+    let idleSeconds = 600;
+    function resetIdleTimer() { idleSeconds = 600; }
+    ['mousemove', 'keydown', 'click', 'scroll', 'input'].forEach(evt => {
+      document.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
+
+    setInterval(() => {
+      const hasData = state.rawText.trim().length > 0 || (state.excelSheets && state.excelSheets.length > 0);
+      if (!hasData) {
+        dom.idleTimerBadge.textContent = '';
+        return;
+      }
+      idleSeconds--;
+      const m = String(Math.floor(idleSeconds / 60)).padStart(2, '0');
+      const s = String(idleSeconds % 60).padStart(2, '0');
+      dom.idleTimerBadge.textContent = `閒置清除 ${m}:${s}`;
+      if (idleSeconds <= 0) {
+        clearAllSensitiveData(true);
+      }
+    }, 1000);
+
+    window.addEventListener('beforeunload', (e) => {
+      if (state.hasUnsavedWork) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    function clearAllSensitiveData(isAuto = false) {
+      state.rawText = '';
+      state.processedText = '';
+      state.processedSegments = [];
+      state.excelSheets = null;
+      state.activeSheetIdx = 0;
+      state.currentPage = 1;
+      state.originalArrayBuffer = null;
+      state.fileType = 'text';
+      state.keywords = [];
+      state.autoRoster = [];
+      state.unmaskedSet.clear();
+      state.manualTokens.clear();
+      state.hasUnsavedWork = false;
+      tracker.reset();
+
+      dom.rawInput.value = '';
+      dom.rosterInput.value = '';
+      dom.customKeywords.value = '';
+      dom.keywordsInfo.className = 'text-[11px] text-gray-400';
+      dom.keywordsInfo.textContent = '輸入後會自動套用，或點擊右側「套用」立即執行（單字元詞彙將自動略過）。';
+      dom.fileInput.value = '';
+      dom.fileInfo.classList.add('hidden');
+      dom.statsBar.classList.add('hidden');
+      dom.tablePaginationBar.classList.add('hidden');
+      dom.nativeFormatBanner.classList.add('hidden');
+      dom.btnExportNative.classList.add('hidden');
+      dom.exportMapping.classList.add('hidden');
+      dom.floatingMaskBtn.classList.add('hidden');
+      dom.floatingMaskBtn.classList.remove('flex');
+      dom.tablePreview.classList.add('hidden');
+      dom.textPreview.classList.remove('hidden');
+      dom.textPreview.innerHTML = `
+        <div class="text-gray-400 text-center mt-12 text-sm flex flex-col items-center gap-2 whitespace-normal">
+          <i data-lucide="shield-check" class="w-10 h-10 opacity-40 text-emerald-500"></i>
+          <p class="font-medium text-gray-500">${isAuto ? '因閒置超過 10 分鐘，已自動清空所有敏感資料' : '已安全清空所有輸入與處理資料'}</p>
+        </div>`;
+      lucide.createIcons();
+      updateRosterInfo();
+      resetIdleTimer();
+      if (!isAuto) showToast("已清空所有敏感資料與記憶體", "success");
+    }
+
+    dom.btnClearAll.onclick = () => clearAllSensitiveData(false);
+
+    // --- 事件綁定 ---
+    dom.maskModeSelect.addEventListener('change', (e) => {
+      state.mode = e.target.value;
+      dom.exportMapping.classList.toggle('hidden', state.mode !== 'token' && tracker.map.size === 0);
+      processData();
+    });
+
+    dom.toggleHighlight.addEventListener('change', (e) => {
+      state.highlight = e.target.checked;
+      updateUI();
+    });
+
+    document.getElementById('toggleWrap').addEventListener('change', (e) => {
+      dom.textPreview.classList.toggle('wrap-lines', e.target.checked);
+    });
+
+    document.getElementById('scrollQuickPad').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-scroll]');
+      if (!btn) return;
+      const container = dom.tablePreview.classList.contains('hidden') ? dom.textPreview : dom.tablePreview;
+      const dir = btn.dataset.scroll;
+      if (dir === 'left') container.scrollTo({ left: 0, behavior: 'smooth' });
+      if (dir === 'right') container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+      if (dir === 'up') container.scrollTo({ top: 0, behavior: 'smooth' });
+      if (dir === 'down') container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    });
+
+    dom.btnPrevPage.onclick = () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        dom.tablePreview.scrollTop = 0;
+        updateUI();
+      }
+    };
+    dom.btnNextPage.onclick = () => {
+      if (!state.excelSheets || !state.excelSheets[state.activeSheetIdx]) return;
+      const totalDataRows = Math.max(0, state.excelSheets[state.activeSheetIdx].processedRows.length - 1);
+      const totalPages = Math.max(1, Math.ceil(totalDataRows / state.pageSize));
+      if (state.currentPage < totalPages) {
+        state.currentPage++;
+        dom.tablePreview.scrollTop = 0;
+        updateUI();
+      }
+    };
+
+    document.querySelectorAll('.rule-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        state.rules[cb.value] = cb.checked;
+        processData();
+      });
+    });
+
+    dom.customKeywords.addEventListener('input', debounce(() => syncKeywords(false), 300));
+    dom.customKeywords.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        syncKeywords(true);
+      }
+    });
+    dom.btnApplyKeywords.onclick = () => syncKeywords(true);
+
+    dom.rosterInput.addEventListener('input', debounce(() => {
+      updateRosterInfo();
+      processData();
+    }, 300));
+
+    dom.rawInput.addEventListener('input', (e) => {
+      state.rawText = e.target.value;
+      if (state.fileType === 'excel') {
+        state.excelSheets = null;
+        state.fileType = 'text';
+        dom.tablePaginationBar.classList.add('hidden');
+      }
+    });
+
+    dom.btnProcess.onclick = () => {
+      state.rawText = dom.rawInput.value;
+      if (!state.rawText.trim() && (!state.excelSheets || !state.excelSheets.length)) {
+        const hasRoster = parseList(dom.rosterInput.value).length > 0;
+        showToast(hasRoster ? "名單已設定，請在「原始文字內容」貼上內容" : "請先輸入文字或上傳檔案", "error");
+        dom.rawInput.focus();
+        return;
+      }
+      state.unmaskedSet.clear();
+      syncKeywords(false);
+    };
+
+    // --- 互動式微調：點擊還原 & mouseup 反白新增遮罩 ---
+    dom.textPreview.addEventListener('click', (e) => {
+      const sel = window.getSelection();
+      if (sel && sel.toString().trim().length > 0) return;
+
+      const badge = e.target.closest('.mask-badge');
+      if (!badge) return;
+      
+      const orig = badge.dataset.orig;
+      const isManual = badge.dataset.manual === 'true';
+      if (isManual) {
+        state.manualTokens.delete(orig);
+        showToast(`已移除手動遮罩：「${orig}」`, "success");
+      } else {
+        state.unmaskedSet.add(orig);
+        showToast(`已還原「${orig}」（點擊「執行去識別化」可重置）`, "success");
+      }
+      processData();
+    });
+
+    dom.tableBody.addEventListener('click', (e) => {
+      const sel = window.getSelection();
+      if (sel && sel.toString().trim().length > 0) return;
+
+      const td = e.target.closest('td[data-orig]');
+      if (!td) return;
+
+      const orig = td.dataset.orig;
+      if (state.manualTokens.has(orig)) {
+        state.manualTokens.delete(orig);
+        showToast(`已移除手動遮罩：「${orig}」`, "success");
+      } else {
+        state.unmaskedSet.add(orig);
+        showToast(`已還原儲存格內容：「${orig}」`, "success");
+      }
+      processData();
+    });
+
+    function handleTextSelection() {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        dom.floatingMaskBtn.classList.add('hidden');
+        dom.floatingMaskBtn.classList.remove('flex');
+        return;
+      }
+
+      const range = sel.getRangeAt(0);
+      const isInText = range.intersectsNode(dom.textPreview);
+      const isInTable = range.intersectsNode(dom.tablePreview);
+
+      if (!isInText && !isInTable) {
+        dom.floatingMaskBtn.classList.add('hidden');
+        dom.floatingMaskBtn.classList.remove('flex');
+        return;
+      }
+
+      const selectedText = sel.toString().trim();
+      if (selectedText.length >= 1 && selectedText.length <= 80 && !selectedText.includes('\n')) {
+        const rect = range.getBoundingClientRect();
+        const topPos = Math.max(40, rect.top - 8);
+        const leftPos = Math.min(window.innerWidth - 70, Math.max(70, rect.left + rect.width / 2));
+
+        dom.floatingMaskBtn.style.left = `${leftPos}px`;
+        dom.floatingMaskBtn.style.top = `${topPos}px`;
+        dom.floatingMaskBtn.dataset.selected = selectedText;
+        dom.floatingMaskBtn.classList.remove('hidden');
+        dom.floatingMaskBtn.classList.add('flex');
+      } else {
+        dom.floatingMaskBtn.classList.add('hidden');
+        dom.floatingMaskBtn.classList.remove('flex');
+      }
+    }
+
+    document.addEventListener('mouseup', () => setTimeout(handleTextSelection, 10));
+    document.addEventListener('keyup', (e) => { if (e.shiftKey) setTimeout(handleTextSelection, 10); });
+
+    document.addEventListener('mousedown', (e) => {
+      if (e.target !== dom.floatingMaskBtn && !dom.floatingMaskBtn.contains(e.target)) {
+        dom.floatingMaskBtn.classList.add('hidden');
+        dom.floatingMaskBtn.classList.remove('flex');
+      }
+    });
+
+    dom.floatingMaskBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = dom.floatingMaskBtn.dataset.selected;
+      if (target) {
+        state.unmaskedSet.delete(target);
+        state.manualTokens.add(target);
+        window.getSelection().removeAllRanges();
+        dom.floatingMaskBtn.classList.add('hidden');
+        dom.floatingMaskBtn.classList.remove('flex');
+        showToast(`已手動加入遮罩：「${target}」`, "success");
+        processData();
+      }
+    });
+
+    // === 原格式 XML 解析與無損改寫引擎 (.docx / .odt / .odf) ===
+
+    async function extractDocxPreviewText(arrayBuffer) {
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const docXmlFile = zip.file('word/document.xml');
+      if (!docXmlFile) throw new Error('無效的 DOCX 檔案');
+      const xmlStr = await docXmlFile.async('string');
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+
+      const lines = [];
+      const body = xmlDoc.getElementsByTagName('w:body')[0];
+      if (!body) return '';
+
+      Array.from(body.childNodes).forEach(node => {
+        if (node.nodeName === 'w:p') {
+          const tNodes = node.getElementsByTagName('w:t');
+          const pText = Array.from(tNodes).map(t => t.textContent).join('');
+          if (pText.trim()) lines.push(pText);
+        } else if (node.nodeName === 'w:tbl') {
+          const rows = node.getElementsByTagName('w:tr');
+          Array.from(rows).forEach(tr => {
+            const cells = tr.getElementsByTagName('w:tc');
+            const rowTexts = Array.from(cells).map(tc => {
+              const paras = tc.getElementsByTagName('w:p');
+              return Array.from(paras).map(p => Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent).join('')).join(' / ').trim();
+            });
+            lines.push('[表格列] ' + rowTexts.join(' | '));
+          });
+          lines.push('');
+        }
+      });
+      return lines.join('\n');
+    }
+
+    async function exportLosslessDocx(arrayBuffer, cfg) {
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const xmlTargets = Object.keys(zip.files).filter(name =>
+        /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(name)
+      );
+
+      const parser = new DOMParser();
+      const serializer = new XMLSerializer();
+
+      for (const fileName of xmlTargets) {
+        const xmlStr = await zip.file(fileName).async('string');
+        const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+        const paragraphs = xmlDoc.getElementsByTagName('w:p');
+
+        for (let i = 0; i < paragraphs.length; i++) {
+          const p = paragraphs[i];
+          const tNodes = Array.from(p.getElementsByTagName('w:t'));
+          if (tNodes.length === 0) continue;
+
+          const fullParaText = tNodes.map(t => t.textContent).join('');
+          if (!fullParaText.trim()) continue;
+
+          const maskedResult = processTextWithSegments(fullParaText, cfg, null, false).plain;
+          if (maskedResult !== fullParaText) {
+            tNodes[0].textContent = maskedResult;
+            tNodes[0].setAttribute('xml:space', 'preserve');
+            for (let j = 1; j < tNodes.length; j++) {
+              tNodes[j].textContent = '';
+            }
+          }
+        }
+        zip.file(fileName, serializer.serializeToString(xmlDoc));
+      }
+
+      return await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    }
+
+    async function extractOdtPreviewText(arrayBuffer) {
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const contentFile = zip.file('content.xml');
+      if (!contentFile) throw new Error('無效的 ODT/ODF 檔案');
+      const xmlStr = await contentFile.async('string');
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+
+      const lines = [];
+      const bodyText = xmlDoc.getElementsByTagName('office:text')[0];
+      if (!bodyText) return '';
+
+      function walkOdtNodes(parent) {
+        Array.from(parent.childNodes).forEach(node => {
+          if (node.nodeName === 'text:p' || node.nodeName === 'text:h') {
+            const txt = node.textContent.trim();
+            if (txt) lines.push(txt);
+          } else if (node.nodeName === 'table:table') {
+            const rows = node.getElementsByTagName('table:table-row');
+            Array.from(rows).forEach(tr => {
+              const cells = tr.getElementsByTagName('table:table-cell');
+              const rowTexts = Array.from(cells).map(tc => tc.textContent.replace(/\s+/g, ' ').trim());
+              lines.push('[表格列] ' + rowTexts.join(' | '));
+            });
+            lines.push('');
+          } else if (node.childNodes && node.childNodes.length > 0) {
+            walkOdtNodes(node);
+          }
+        });
+      }
+      walkOdtNodes(bodyText);
+      return lines.join('\n');
+    }
+
+    async function exportLosslessOdt(arrayBuffer, cfg) {
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const xmlTargets = ['content.xml', 'styles.xml'].filter(name => zip.file(name));
+
+      const parser = new DOMParser();
+      const serializer = new XMLSerializer();
+
+      for (const fileName of xmlTargets) {
+        const xmlStr = await zip.file(fileName).async('string');
+        const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+        const blocks = [
+          ...Array.from(xmlDoc.getElementsByTagName('text:p')),
+          ...Array.from(xmlDoc.getElementsByTagName('text:h'))
+        ];
+
+        blocks.forEach(block => {
+          const walker = xmlDoc.createTreeWalker(block, NodeFilter.SHOW_TEXT, null, false);
+          const textNodes = [];
+          let curr;
+          while ((curr = walker.nextNode())) {
+            textNodes.push(curr);
+          }
+          if (textNodes.length === 0) return;
+
+          const fullText = textNodes.map(n => n.nodeValue).join('');
+          if (!fullText.trim()) return;
+
+          const maskedResult = processTextWithSegments(fullText, cfg, null, false).plain;
+          if (maskedResult !== fullText) {
+            textNodes[0].nodeValue = maskedResult;
+            for (let j = 1; j < textNodes.length; j++) {
+              textNodes[j].nodeValue = '';
+            }
+          }
+        });
+
+        zip.file(fileName, serializer.serializeToString(xmlDoc));
+      }
+
+      return await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.oasis.opendocument.text' });
+    }
+
+    // 自動裁切 Excel 尾端無效空白列與空白欄（防止空白格式撐爆記憶體）
+    function trimEmptyExcelRowsAndCols(rows) {
+      if (!rows || !rows.length) return [];
+      let lastNonEmptyRow = rows.length - 1;
+      while (lastNonEmptyRow >= 0) {
+        const hasVal = rows[lastNonEmptyRow].some(cell => String(cell ?? '').trim() !== '');
+        if (hasVal) break;
+        lastNonEmptyRow--;
+      }
+      if (lastNonEmptyRow < 0) return [];
+      const trimmedRows = rows.slice(0, lastNonEmptyRow + 1);
+
+      let maxCol = 0;
+      trimmedRows.forEach(r => {
+        for (let c = r.length - 1; c > maxCol; c--) {
+          if (String(r[c] ?? '').trim() !== '') {
+            maxCol = c;
+            break;
+          }
+        }
+      });
+      return trimmedRows.map(r => r.slice(0, maxCol + 1));
+    }
+
+    // --- 檔案上傳處理 ---
+    dom.fileInput.addEventListener('change', handleFile);
+    dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropZone.classList.add('bg-indigo-50', 'border-indigo-400'); });
+    dom.dropZone.addEventListener('dragleave', () => { dom.dropZone.classList.remove('bg-indigo-50', 'border-indigo-400'); });
+    dom.dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dom.dropZone.classList.remove('bg-indigo-50', 'border-indigo-400');
+      if (e.dataTransfer.files.length) {
+        dom.fileInput.files = e.dataTransfer.files;
+        handleFile({ target: dom.fileInput });
+      }
+    });
+
+    const NAME_HEADER = /姓名|名字|英文名|中文名|^\s*(學生|学生|student|承辦人|聯絡人|申請人|教師|老師)\s*$|\bname\b/i;
+    function detectNameColumns(rows) {
+      const header = rows[0] || [];
+      return header.map((h, i) => NAME_HEADER.test(String(h)) ? i : -1).filter(i => i >= 0);
+    }
+
+    async function handleFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      const buffer = await file.arrayBuffer();
+
+      if (ext === 'doc') {
+        const headerBytes = new Uint8Array(buffer.slice(0, 8));
+        const isOleBinary = headerBytes[0] === 0xD0 && headerBytes[1] === 0xCF && headerBytes[2] === 0x11 && headerBytes[3] === 0xE0;
+        if (isOleBinary) {
+          dom.fileInput.value = '';
+          showToast("不支援舊版 Word 97-2003 (.doc) 二進位格式（會產生亂碼），請先用 Word 或 LibreOffice「另存新檔」為 .docx 或 .odt 後再上傳！", "error", 6500);
+          return;
+        } else {
+          const htmlText = new TextDecoder('utf-8').decode(buffer);
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = htmlText;
+          state.fileName = file.name.replace(/\.[^.]+$/, '');
+          state.fileExt = 'txt';
+          state.fileType = 'text';
+          state.excelSheets = null;
+          state.rawText = (tempDiv.textContent || tempDiv.innerText || '').trim();
+          dom.rawInput.value = state.rawText;
+          dom.fileInfo.innerHTML = `<i data-lucide="file-check" class="w-3.5 h-3.5"></i> `;
+          dom.fileInfo.appendChild(document.createTextNode(file.name + ' (HTML相容模式)'));
+          dom.fileInfo.classList.remove('hidden');
+          lucide.createIcons();
+          showToast("已自動解析 HTML 格式 .doc 檔", "success");
+          processData();
+          return;
+        }
+      }
+
+      state.fileName = file.name.replace(/\.[^.]+$/, '');
+      state.fileExt = ext;
+      dom.fileInfo.innerHTML = `<i data-lucide="file-check" class="w-3.5 h-3.5"></i> `;
+      dom.fileInfo.appendChild(document.createTextNode(file.name));
+      dom.fileInfo.classList.remove('hidden');
+      lucide.createIcons();
+
+      state.autoRoster = [];
+      state.unmaskedSet.clear();
+      state.manualTokens.clear();
+      state.originalArrayBuffer = null;
+      dom.nativeFormatBanner.classList.add('hidden');
+      dom.btnExportNative.classList.add('hidden');
+      dom.tablePaginationBar.classList.add('hidden');
+      showToast("檔案解析中...", "loading");
+
+      // 讓出 UI 執行緒顯示 loading 提示
+      await new Promise(r => setTimeout(r, 20));
+
+      try {
+        if (ext === 'docx') {
+          state.fileType = 'docx-xml';
+          state.originalArrayBuffer = buffer;
+          state.rawText = await extractDocxPreviewText(buffer);
+          state.excelSheets = null;
+
+          dom.nativeFormatBanner.classList.remove('hidden');
+          dom.btnExportNative.classList.remove('hidden');
+          dom.nativeBtnLabel.textContent = '匯出原版 DOCX（保留表格）';
+          dom.rawInput.value = state.rawText;
+        } else if (ext === 'odt' || ext === 'odf') {
+          state.fileType = 'odt-xml';
+          state.originalArrayBuffer = buffer;
+          state.rawText = await extractOdtPreviewText(buffer);
+          state.excelSheets = null;
+
+          dom.nativeFormatBanner.classList.remove('hidden');
+          dom.btnExportNative.classList.remove('hidden');
+          dom.nativeBtnLabel.textContent = `匯出原版 ${ext.toUpperCase()}（保留表格）`;
+          dom.rawInput.value = state.rawText;
+        } else if (ext === 'xlsx' || ext === 'xls' || ext === 'ods' || ext === 'csv') {
+          state.fileType = 'excel';
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const autoSet = new Set();
+
+          state.excelSheets = workbook.SheetNames.map(sheetName => {
+            const sheet = workbook.Sheets[sheetName];
+            const rawMatrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+            const rawRows = trimEmptyExcelRowsAndCols(rawMatrix);
+            const nameCols = detectNameColumns(rawRows);
+            for (let r = 1; r < rawRows.length; r++) {
+              nameCols.forEach(c => {
+                const v = String(rawRows[r][c] ?? '').trim();
+                if (v) autoSet.add(v);
+              });
+            }
+            return {
+              name: sheetName,
+              rawRows,
+              processedRows: [],
+              nameCols,
+              colOverrides: {}
+            };
+          });
+
+          state.autoRoster = [...autoSet];
+          state.activeSheetIdx = 0;
+          state.currentPage = 1;
+
+          // 試算表模式下，左側 textarea 僅顯示前 30 列摘要（節省大量記憶體，避免巨型字串重複佔用 RAM）
+          const totalRowsCount = state.excelSheets.reduce((acc, s) => acc + Math.max(0, s.rawRows.length - 1), 0);
+          state.rawText = `[試算表模式] 共 ${state.excelSheets.length} 個工作表，有效資料 ${totalRowsCount} 筆。`;
+          const previewSample = state.excelSheets[0]?.rawRows.slice(0, 30).map(r => r.join('\t')).join('\n') || '';
+          dom.rawInput.value = `${state.rawText}\n（左側僅顯示前 30 列預覽摘要，右側與匯出皆為完整資料）\n----------------------------------------\n${previewSample}`;
+
+          if (ext === 'ods') {
+            dom.btnExportNative.classList.remove('hidden');
+            dom.nativeBtnLabel.textContent = '匯出原版 ODS';
+          }
+        } else if (ext === 'pdf') {
+          state.fileType = 'pdf';
+          const pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+          let fullText = '';
+          for (let i = 1; i <= pdfDoc.numPages; i++) {
+            const page = await pdfDoc.getPage(i);
+            const textContent = await page.getTextContent();
+            let lastY = -1;
+            textContent.items.forEach(item => {
+              if (lastY !== item.transform[5] && lastY !== -1) fullText += '\n';
+              fullText += item.str;
+              lastY = item.transform[5];
+            });
+            fullText += '\n\n';
+          }
+          if (!fullText.trim()) {
+            showToast("偵測到此 PDF 無文字層（可能為掃描圖片檔），無法直接提取文字", "warn");
+            state.rawText = '';
+            dom.rawInput.value = '';
+            return;
+          }
+          state.rawText = fullText;
+          state.excelSheets = null;
+          dom.rawInput.value = state.rawText;
+        } else {
+          state.fileType = 'text';
+          state.rawText = new TextDecoder('utf-8').decode(buffer);
+          state.excelSheets = null;
+          dom.rawInput.value = state.rawText;
+        }
+
+        updateRosterInfo();
+        const sheetMsg = state.excelSheets && state.excelSheets.length > 1 ? `（共 ${state.excelSheets.length} 個工作表）` : '';
+        showToast(`讀取成功${sheetMsg}，正在進行高速去識別化...`, "loading");
+        await new Promise(r => setTimeout(r, 15));
+        processData();
+        showToast("去識別化完成！", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("檔案讀取失敗，請確認檔案未受密碼保護且未損壞", "error");
+      }
+    }
+
+    function getCurrentConfig() {
+      const roster = buildRoster([...parseList(dom.rosterInput.value), ...state.autoRoster], state.rules.givenName);
+      const sortedKeywords = [...(state.keywords || [])].filter(kw => kw && kw.length >= 2).sort((a, b) => b.length - a.length);
+      const keywordRegexes = sortedKeywords.map(kw => new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'));
+
+      return {
+        rules: state.rules,
+        keywords: state.keywords,
+        keywordRegexes,
+        roster,
+        mode: state.mode,
+        unmaskedSet: state.unmaskedSet,
+        manualTokens: state.manualTokens
+      };
+    }
+
+    function processData() {
+      if (!state.rawText.trim() && (!state.excelSheets || !state.excelSheets.length)) return;
+
+      tracker.reset();
+      const cfg = getCurrentConfig();
+
+      if (state.excelSheets && state.excelSheets.length) {
+        state.excelSheets.forEach(sheet => {
+          const headerRow = sheet.rawRows[0] || [];
+          const nameColSet = new Set(sheet.nameCols);
+
+          sheet.processedRows = sheet.rawRows.map((row, r) => {
+            if (r === 0) return row; // 標題列保留
+            return row.map((cell, c) => {
+              const override = sheet.colOverrides[c] || 'auto';
+              if (override === 'unmask_all') return cell;
+
+              const cellStr = String(cell ?? '').trim();
+              if (!cellStr) return cell;
+
+              if (override === 'mask_all') {
+                if (state.unmaskedSet.has(cellStr)) return cell;
+                return forceMaskCellValue(cell, state.mode, tracker, headerRow[c]);
+              }
+
+              if (state.rules.name && nameColSet.has(c) && !state.unmaskedSet.has(cellStr)) {
+                const maskedName = /[A-Za-z]/.test(cellStr) ? maskLatin(cellStr, state.mode) : maskZhName(cellStr, state.mode);
+                if (state.mode === 'token') return tracker.getToken('姓名', cellStr);
+                tracker.record('姓名', cellStr, maskedName);
+                return maskedName;
+              }
+
+              // 試算表運算傳入 needSegments = false，免去龐大物件陣列配置
+              return processTextWithSegments(cellStr, cfg, tracker, false).plain;
+            });
+          });
+        });
+
+        // 試算表模式不再重複跑整份 rawText 與 segments，徹底消除記憶體倍增
+        state.processedText = '';
+        state.processedSegments = [];
+      } else {
+        const res = processTextWithSegments(state.rawText, cfg, tracker, true);
+        state.processedText = res.plain;
+        state.processedSegments = res.segments;
+      }
+
+      state.hasUnsavedWork = true;
+      updateStatsBar();
+      updateUI();
+    }
+
+    function updateStatsBar() {
+      const stats = tracker.getCategoryStats();
+      const entries = Object.entries(stats);
+      if (entries.length === 0) {
+        dom.statsBar.classList.add('hidden');
+        dom.exportMapping.classList.add('hidden');
+        return;
+      }
+      dom.statsBar.classList.remove('hidden');
+      const total = entries.reduce((sum, [, c]) => sum + c, 0);
+      const detailHtml = entries.map(([cat, count]) => `<span class="bg-white px-2 py-0.5 rounded border border-indigo-200 text-indigo-800">${cat} <b>${count}</b></span>`).join('');
+      dom.statsSummary.innerHTML = `<span>共遮罩 <b>${total}</b> 處：</span>${detailHtml}`;
+
+      if (state.excelSheets && state.excelSheets.length) {
+        dom.previewHintText.innerHTML = `<i data-lucide="columns" class="w-3 h-3"></i> 可點表頭「全遮 / 全清」控制整欄，或點擊單格還原`;
+      } else {
+        dom.previewHintText.innerHTML = `<i data-lucide="mouse-pointer-click" class="w-3 h-3"></i> 點擊黃底字可還原；反白文字可手動遮罩`;
+      }
+      lucide.createIcons();
+
+      dom.exportMapping.classList.remove('hidden');
+    }
+
+    function toggleColumnOverride(colIdx, targetMode) {
+      if (!state.excelSheets || !state.excelSheets[state.activeSheetIdx]) return;
+      const sheet = state.excelSheets[state.activeSheetIdx];
+      const current = sheet.colOverrides[colIdx] || 'auto';
+      const colName = sheet.rawRows[0]?.[colIdx] || `欄位 ${colIdx + 1}`;
+
+      if (current === targetMode) {
+        sheet.colOverrides[colIdx] = 'auto';
+        showToast(`「${colName}」已恢復自動偵測模式`, "success");
+      } else {
+        sheet.colOverrides[colIdx] = targetMode;
+        if (targetMode === 'mask_all') {
+          showToast(`已設定「${colName}」整欄全部遮蔽`, "success");
+        } else {
+          showToast(`已設定「${colName}」整欄取消遮蔽`, "success");
+        }
+      }
+      processData();
+    }
+
+    function updateUI() {
+      if (state.excelSheets && state.excelSheets.length) {
+        dom.textPreview.classList.add('hidden');
+        dom.tablePreview.classList.remove('hidden');
+
+        if (state.excelSheets.length > 1) {
+          dom.sheetTabs.classList.remove('hidden');
+          dom.sheetTabs.innerHTML = '';
+          state.excelSheets.forEach((s, idx) => {
+            const btn = document.createElement('button');
+            btn.className = idx === state.activeSheetIdx
+              ? 'px-3 py-1.5 text-xs font-bold bg-white text-indigo-600 rounded-t-lg border-t border-x border-gray-200'
+              : 'px-3 py-1.5 text-xs text-gray-500 hover:text-gray-700';
+            btn.textContent = s.name;
+            btn.onclick = () => {
+              state.activeSheetIdx = idx;
+              state.currentPage = 1;
+              updateUI();
+            };
+            dom.sheetTabs.appendChild(btn);
+          });
+        } else {
+          dom.sheetTabs.classList.add('hidden');
+        }
+
+        const activeSheet = state.excelSheets[state.activeSheetIdx];
+        const rows = activeSheet.processedRows || [];
+        const totalDataRows = Math.max(0, rows.length - 1);
+        const totalPages = Math.max(1, Math.ceil(totalDataRows / state.pageSize));
+        if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+        // 更新分頁控制列
+        if (totalDataRows > 0) {
+          dom.tablePaginationBar.classList.remove('hidden');
+          const startIdx = (state.currentPage - 1) * state.pageSize + 1;
+          const endIdx = Math.min(totalDataRows, state.currentPage * state.pageSize);
+          dom.pageInfoText.textContent = `顯示第 ${startIdx} ～ ${endIdx} 筆，共 ${totalDataRows} 筆資料`;
+          dom.pageNumberBadge.textContent = `${state.currentPage} / ${totalPages}`;
+          dom.btnPrevPage.disabled = state.currentPage <= 1;
+          dom.btnNextPage.disabled = state.currentPage >= totalPages;
+        } else {
+          dom.tablePaginationBar.classList.add('hidden');
+        }
+
+        dom.tableHead.innerHTML = '';
+        dom.tableBody.innerHTML = '';
+
+        const headerRow = rows[0] || [];
+        const trHead = document.createElement('tr');
+        headerRow.forEach((cell, i) => {
+          const th = document.createElement('th');
+          const mode = activeSheet.colOverrides[i] || 'auto';
+          
+          let thBg = 'bg-gray-100 text-gray-700';
+          if (mode === 'mask_all') thBg = 'bg-indigo-100 text-indigo-900 border-b-2 border-b-indigo-500';
+          if (mode === 'unmask_all') thBg = 'bg-emerald-50 text-emerald-900 border-b-2 border-b-emerald-500';
+
+          th.className = `py-2 px-3 border-r border-gray-200 font-bold align-top ${thBg}`;
+          
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flex items-center justify-between gap-2';
+
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = cell || `欄位 ${i + 1}`;
+          wrapper.appendChild(titleSpan);
+
+          const btnGroup = document.createElement('div');
+          btnGroup.className = 'inline-flex items-center gap-1 shrink-0';
+
+          const btnMaskAll = document.createElement('button');
+          btnMaskAll.type = 'button';
+          btnMaskAll.textContent = '全遮';
+          btnMaskAll.title = mode === 'mask_all' ? '點擊恢復自動偵測' : '強制將此整欄全部遮蔽';
+          btnMaskAll.className = mode === 'mask_all'
+            ? 'px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-600 text-white shadow-sm'
+            : 'px-1.5 py-0.5 text-[10px] font-medium rounded bg-white text-gray-600 border border-gray-300 hover:border-indigo-500 hover:text-indigo-600 transition';
+          btnMaskAll.onclick = (e) => {
+            e.stopPropagation();
+            toggleColumnOverride(i, 'mask_all');
+          };
+
+          const btnUnmaskAll = document.createElement('button');
+          btnUnmaskAll.type = 'button';
+          btnUnmaskAll.textContent = '全清';
+          btnUnmaskAll.title = mode === 'unmask_all' ? '點擊恢復自動偵測' : '一次取消此整欄的所有遮蔽';
+          btnUnmaskAll.className = mode === 'unmask_all'
+            ? 'px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-600 text-white shadow-sm'
+            : 'px-1.5 py-0.5 text-[10px] font-medium rounded bg-white text-gray-600 border border-gray-300 hover:border-emerald-500 hover:text-emerald-600 transition';
+          btnUnmaskAll.onclick = (e) => {
+            e.stopPropagation();
+            toggleColumnOverride(i, 'unmask_all');
+          };
+
+          btnGroup.appendChild(btnMaskAll);
+          btnGroup.appendChild(btnUnmaskAll);
+          wrapper.appendChild(btnGroup);
+          th.appendChild(wrapper);
+          trHead.appendChild(th);
+        });
+        dom.tableHead.appendChild(trHead);
+
+        // 僅渲染當前分頁的 100 筆資料（DocumentFragment 一次寫入 DOM，速度極快）
+        const startRow = (state.currentPage - 1) * state.pageSize + 1;
+        const endRow = Math.min(rows.length - 1, state.currentPage * state.pageSize);
+        const bodyFrag = document.createDocumentFragment();
+
+        for (let i = startRow; i <= endRow; i++) {
+          const tr = document.createElement('tr');
+          tr.className = "hover:bg-indigo-50/40 transition";
+          rows[i].forEach((cell, cIdx) => {
+            const td = document.createElement('td');
+            const origVal = String(activeSheet.rawRows[i]?.[cIdx] ?? '');
+            const newVal = String(cell ?? '');
+            const colMode = activeSheet.colOverrides[cIdx] || 'auto';
+            td.className = "py-2 px-3 border-r border-gray-100";
+            if (origVal !== newVal) {
+              td.dataset.orig = origVal;
+              if (state.highlight) {
+                if (colMode === 'mask_all') {
+                  td.classList.add('bg-indigo-100/80', 'text-indigo-900', 'font-semibold', 'cursor-pointer', 'hover:bg-red-100', 'hover:text-red-900');
+                } else {
+                  td.classList.add('bg-amber-100/90', 'text-amber-900', 'font-semibold', 'cursor-pointer', 'hover:bg-red-100', 'hover:text-red-900');
+                }
+                td.title = `原內容：「${origVal}」（點擊可還原此格）`;
+              }
+            }
+            td.textContent = newVal;
+            tr.appendChild(td);
+          });
+          bodyFrag.appendChild(tr);
+        }
+        dom.tableBody.appendChild(bodyFrag);
+      } else {
+        dom.tablePaginationBar.classList.add('hidden');
+        dom.tablePreview.classList.add('hidden');
+        dom.textPreview.classList.remove('hidden');
+
+        if (!state.highlight || !state.processedSegments.length) {
+          dom.textPreview.textContent = state.processedText;
+          return;
+        }
+
+        dom.textPreview.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        state.processedSegments.forEach(seg => {
+          if (seg.type === 'text') {
+            frag.appendChild(document.createTextNode(seg.text));
+          } else {
+            const span = document.createElement('span');
+            span.className = 'mask-badge' + (seg.isManual ? ' manual-badge' : '');
+            span.textContent = seg.masked;
+            span.dataset.orig = seg.original;
+            span.dataset.manual = seg.isManual ? 'true' : 'false';
+            span.title = `[${seg.category}] 原文：「${seg.original}」（點擊可還原）`;
+            frag.appendChild(span);
+          }
+        });
+        dom.textPreview.appendChild(frag);
+      }
+    }
+
+    function getOutputText() {
+      if (state.excelSheets && state.excelSheets.length) {
+        return state.excelSheets.map(s => s.processedRows.map(row => row.join('\t')).join('\n')).join('\n\n');
+      }
+      return state.processedText || '';
+    }
+
+    // --- 原格式無損匯出主按鈕 ---
+    dom.btnExportNative.onclick = async () => {
+      try {
+        if (state.fileType === 'docx-xml' && state.originalArrayBuffer) {
+          showToast("正在無損封裝原版 DOCX 表格...", "loading");
+          const blob = await exportLosslessDocx(state.originalArrayBuffer, getCurrentConfig());
+          state.hasUnsavedWork = false;
+          downloadBlob(blob, `${state.fileName}_去識別化.docx`);
+          showToast("已匯出原版 DOCX（完整保留表格與排版）！", "success");
+        } else if (state.fileType === 'odt-xml' && state.originalArrayBuffer) {
+          showToast("正在無損封裝原版 ODF 文件...", "loading");
+          const blob = await exportLosslessOdt(state.originalArrayBuffer, getCurrentConfig());
+          state.hasUnsavedWork = false;
+          downloadBlob(blob, `${state.fileName}_去識別化.${state.fileExt}`);
+          showToast(`已匯出原版 ${state.fileExt.toUpperCase()}（完整保留表格與排版）！`, "success");
+        } else if (state.fileExt === 'ods') {
+          exportSpreadsheet('ods');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("原格式匯出失敗，請改用右側 Word / ODT / Excel 按鈕匯出", "error");
+      }
+    };
+
+    // --- 複製與通用格式匯出 ---
+    document.getElementById('btnCopy').onclick = async () => {
+      const text = getOutputText();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        state.hasUnsavedWork = false;
+        showToast("已複製純文字到剪貼簿！", "success");
+      } catch (err) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        state.hasUnsavedWork = false;
+        showToast("已複製到剪貼簿！", "success");
+      }
+    };
+
+    document.getElementById('exportWord').onclick = async () => {
+      if (state.fileType === 'docx-xml' && state.originalArrayBuffer) {
+        dom.btnExportNative.click();
+        return;
+      }
+      const safe = getOutputText().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const htmlContent = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>
+        <head><meta charset="utf-8"></head>
+        <body style="font-family: '標楷體', '微軟正黑體', sans-serif; font-size: 12pt; line-height: 1.6;">
+          <pre style="white-space: pre-wrap; font-family: inherit;">${safe}</pre>
+        </body></html>`;
+      state.hasUnsavedWork = false;
+      downloadBlob(new Blob(['\ufeff' + htmlContent], { type: 'application/msword' }), `${state.fileName}_去識別化.doc`);
+    };
+
+    document.getElementById('exportOdt').onclick = async () => {
+      if (state.fileType === 'odt-xml' && state.originalArrayBuffer) {
+        dom.btnExportNative.click();
+        return;
+      }
+      const text = getOutputText();
+      if (!text) return;
+      try {
+        const zip = new JSZip();
+        zip.file('mimetype', 'application/vnd.oasis.opendocument.text', { compression: 'STORE' });
+        const paragraphsXml = text.split('\n').map(line => {
+          const esc = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return `<text:p>${esc}</text:p>`;
+        }).join('');
+        const contentXml = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">
+  <office:body><office:text>${paragraphsXml}</office:text></office:body>
+</office:document-content>`;
+        const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+</manifest:manifest>`;
+        zip.file('content.xml', contentXml);
+        zip.file('META-INF/manifest.xml', manifestXml);
+        const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.oasis.opendocument.text' });
+        state.hasUnsavedWork = false;
+        downloadBlob(blob, `${state.fileName}_去識別化.odt`);
+        showToast("已匯出標準 ODT 文件！", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("ODT 匯出失敗", "error");
+      }
+    };
+
+    function exportSpreadsheet(bookType = 'xlsx') {
+      const wb = XLSX.utils.book_new();
+      if (state.excelSheets && state.excelSheets.length) {
+        state.excelSheets.forEach(s => {
+          const ws = XLSX.utils.aoa_to_sheet(s.processedRows);
+          XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+        });
+      } else {
+        const ws = XLSX.utils.aoa_to_sheet((state.processedText || '').split('\n').map(line => [line]));
+        XLSX.utils.book_append_sheet(wb, ws, "去識別化結果");
+      }
+      state.hasUnsavedWork = false;
+      XLSX.writeFile(wb, `${state.fileName}_去識別化.${bookType}`, { bookType });
+    }
+
+    document.getElementById('exportExcel').onclick = () => exportSpreadsheet('xlsx');
+    document.getElementById('exportOds').onclick = () => exportSpreadsheet('ods');
+
+    document.getElementById('exportTxt').onclick = () => {
+      state.hasUnsavedWork = false;
+      downloadBlob(new Blob([getOutputText()], { type: 'text/plain;charset=utf-8;' }), `${state.fileName}_去識別化.txt`);
+    };
+
+    dom.exportMapping.onclick = () => {
+      if (tracker.map.size === 0) return;
+      downloadBlob(new Blob([tracker.toCSV()], { type: 'text/csv;charset=utf-8;' }), `${state.fileName}_敏感對照表_請妥善保管.csv`);
+      showToast("對照表已下載，請妥善保管切勿外流！", "warn");
+    };
+
+    // --- 左右版面自由拖曳調整寬度 & 一鍵放大檢視 ---
+    (function initSplitPane() {
+      const mainEl = document.getElementById('splitMain');
+      const leftPane = document.getElementById('leftPane');
+      const resizer = document.getElementById('paneResizer');
+      const btnExpand = document.getElementById('btnToggleExpand');
+      const expandLabel = document.getElementById('expandBtnLabel');
+      if (!mainEl || !leftPane || !resizer) return;
+
+      let isDragging = false;
+      let leftPercent = 50;
+
+      function applyLeftWidth(pct) {
+        leftPercent = Math.min(75, Math.max(15, pct));
+        if (window.innerWidth >= 1024) {
+          leftPane.style.width = `${leftPercent}%`;
+        } else {
+          leftPane.style.width = '';
+        }
+        const isExpanded = leftPercent <= 28;
+        if (expandLabel) {
+          expandLabel.textContent = isExpanded ? '恢復對半' : '放大檢視';
+        }
+      }
+
+      resizer.addEventListener('mousedown', (e) => {
+        if (window.innerWidth < 1024) return;
+        isDragging = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const rect = mainEl.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        const pct = (relX / rect.width) * 100;
+        applyLeftWidth(pct);
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (!isDragging) return;
+        isDragging = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      });
+
+      resizer.addEventListener('dblclick', () => {
+        applyLeftWidth(50);
+        showToast("已恢復左右 50% 對半版面", "success");
+      });
+
+      if (btnExpand) {
+        btnExpand.onclick = () => {
+          if (leftPercent > 28) {
+            applyLeftWidth(22);
+          } else {
+            applyLeftWidth(50);
+          }
+        };
+      }
+
+      window.addEventListener('resize', () => {
+        if (window.innerWidth < 1024) {
+          leftPane.style.width = '';
+        } else {
+          leftPane.style.width = `${leftPercent}%`;
+        }
+      });
+    })();
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  </script>
+</body>
+</html>
